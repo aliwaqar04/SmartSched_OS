@@ -1,0 +1,5 @@
+digraph S { rankdir=LR; node [shape=circle, fontname="Helvetica", fontsize=10.5, style=filled, fillcolor="#EAF2FB", color="#4C7FB8", width=1.05, fixedsize=true];
+  edge [fontname="Helvetica", fontsize=9];
+  N [label="Not yet\narrived"]; R [label="Ready"]; X [label="Running", fillcolor="#FFF4E0", color="#D08A1E"]; T [label="Terminated", fillcolor="#E3F4EA", color="#3C9A62"];
+  N -> R [label=" time ≥ arrival"]; R -> X [label=" dispatched"]; X -> R [label=" preempted /\n quantum expired"]; X -> T [label=" remaining = 0"];
+}

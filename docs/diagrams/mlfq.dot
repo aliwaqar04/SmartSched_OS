@@ -1,0 +1,12 @@
+digraph M { rankdir=LR; nodesep=0.25; ranksep=0.5;
+  node [shape=record, fontname="Helvetica", fontsize=10.5, style=filled, color="#4C7FB8"];
+  edge [fontname="Helvetica", fontsize=9];
+  new [shape=oval, label="New process", fillcolor="#E3F4EA", color="#3C9A62"];
+  q0 [label="Queue 0 | RR, q = 4 | highest priority", fillcolor="#EAF2FB"];
+  q1 [label="Queue 1 | RR, q = 8", fillcolor="#EAF2FB"];
+  q2 [label="Queue 2 | FCFS | lowest priority", fillcolor="#EAF2FB"];
+  cpu [shape=box, style="rounded,filled", label="CPU", fillcolor="#FFF4E0", color="#D08A1E"];
+  new -> q0; q0 -> q1 [label=" used whole quantum → demote"]; q1 -> q2 [label=" used whole quantum → demote"];
+  q0 -> cpu [label=" served first"]; q1 -> cpu [label=" if Q0 empty"]; q2 -> cpu [label=" if Q0, Q1 empty"];
+  q2 -> q0 [label=" optional boost every B units", style=dashed, constraint=false];
+}

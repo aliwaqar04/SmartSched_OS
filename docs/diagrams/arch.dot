@@ -1,0 +1,21 @@
+digraph G {
+  rankdir=TB; nodesep=0.35; ranksep=0.42;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#EAF2FB", color="#4C7FB8", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#555555"];
+  csv [label="Workload CSV\n(samples/*.csv or stdin)", fillcolor="#FFF4E0", color="#D08A1E"];
+  main [label="main.c\ncommand-line options (getopt)"];
+  wl [label="workload.c\nparse + validate CSV"];
+  sch [label="scheduler.c\nrun_algorithm()"];
+  subgraph cluster_alg { label="Algorithms (src/)"; fontname="Helvetica"; fontsize=10; color="#9BB5D6"; style=rounded;
+    fcfs [label="fcfs.c"]; sjf [label="sjf.c"]; srtf [label="srtf.c"]; rr [label="round_robin.c"]; pr [label="priority.c"]; ml [label="mlfq.c"]; }
+  cpu [label="cpu.c — shared CPU model\nclock · Gantt segments · context switches · overhead", fillcolor="#E3F4EA", color="#3C9A62"];
+  met [label="metrics.c\nCT · TAT · WT · RT · utilization · throughput"];
+  out [label="output.c\ntext (ASCII Gantt) or JSON (-j)"];
+  term [label="Terminal output", fillcolor="#F3F3F3", color="#888888"];
+  viz [label="visualizer/ (Python, optional)\nStreamlit + Plotly charts", fillcolor="#F3E8FB", color="#8A5CB8"];
+  csv -> main; main -> wl; wl -> sch [label=" Process[]"];
+  sch -> fcfs; sch -> sjf; sch -> srtf; sch -> rr; sch -> pr; sch -> ml;
+  fcfs -> cpu; sjf -> cpu; srtf -> cpu; rr -> cpu; pr -> cpu; ml -> cpu;
+  cpu -> met [label=" Schedule"]; met -> out; out -> term; out -> viz [label=" JSON", style=dashed];
+  viz -> main [label=" runs bin/smartsched -j", style=dashed, constraint=false];
+}

@@ -1,0 +1,16 @@
+digraph F {
+  rankdir=TB; nodesep=0.3; ranksep=0.32;
+  node [fontname="Helvetica", fontsize=10.5, style=filled, fillcolor="#EAF2FB", color="#4C7FB8"];
+  edge [fontname="Helvetica", fontsize=9.5];
+  start [shape=oval, label="Start: time = 0", fillcolor="#E3F4EA", color="#3C9A62"];
+  done [shape=diamond, label="All processes\nfinished?", fillcolor="#FFF4E0", color="#D08A1E"];
+  pick [shape=box, label="Among ARRIVED, unfinished processes\nchoose the best one by the algorithm's key\n(tie → earlier arrival → input order)"];
+  any [shape=diamond, label="Any process\nready?", fillcolor="#FFF4E0", color="#D08A1E"];
+  idle [shape=box, label="Record IDLE until\nthe next arrival"];
+  disp [shape=box, label="dispatch(): if different from last process →\ncontext switch +1, add CS block if overhead > 0"];
+  run [shape=box, label="run(): whole burst (non-preemptive)\n1 unit (SRTF, preemptive priority, MLFQ)\nmin(q, remaining) (Round Robin)"];
+  rec [shape=box, label="Record first start / completion time"];
+  stop [shape=oval, label="Compute metrics and print", fillcolor="#E3F4EA", color="#3C9A62"];
+  start -> done; done -> stop [label=" yes"]; done -> pick [label=" no"]; pick -> any;
+  any -> idle [label=" no"]; any -> disp [label=" yes"]; idle -> done; disp -> run -> rec -> done;
+}
