@@ -1,0 +1,8 @@
+PID,Arrival,Burst,Priority
+Low,0,4,9
+H1,0,3,1
+H2,2,3,1
+H3,5,3,1
+H4,8,3,1
+H5,11,3,1
+H6,14,3,1

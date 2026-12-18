@@ -1,0 +1,160 @@
+=== FCFS ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+
+| P1  | P2  | P3  | P4  | P5  |
++-----+-----+-----+-----+-----+
+0     20    22    24    25    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         20         20       0        0
+P2               1     2        1    20         22         21      19       19
+P3               1     2        2    22         24         23      21       21
+P4               2     1        2    24         25         23      22       22
+P5               2     3        1    25         28         26      23       23
+
+Average waiting time    : 17.000
+Average turnaround time : 22.600
+Average response time   : 17.000
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 4
+
+=== SJF ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+
+| P1  | P4  | P2  | P3  | P5  |
++-----+-----+-----+-----+-----+
+0     20    21    23    25    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         20         20       0        0
+P2               1     2        1    21         23         22      20       20
+P3               1     2        2    23         25         24      22       22
+P4               2     1        2    20         21         19      18       18
+P5               2     3        1    25         28         26      23       23
+
+Average waiting time    : 16.600
+Average turnaround time : 22.200
+Average response time   : 16.600
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 4
+
+=== SRTF ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+-----+
+| P1  | P2  | P4  | P3  | P5  | P1  |
++-----+-----+-----+-----+-----+-----+
+0     1     3     4     6     9     28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         28         28       8        0
+P2               1     2        1     1          3          2       0        0
+P3               1     2        2     4          6          5       3        3
+P4               2     1        2     3          4          2       1        1
+P5               2     3        1     6          9          7       4        4
+
+Average waiting time    : 3.200
+Average turnaround time : 8.800
+Average response time   : 1.600
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 5
+
+=== Round Robin (q=2) ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+-----+-----+-----+
+| P1  | P2  | P3  | P4  | P5  | P1  | P5  | P1  |
++-----+-----+-----+-----+-----+-----+-----+-----+
+0     2     4     6     7     9     11    12    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         28         28       8        0
+P2               1     2        1     2          4          3       1        1
+P3               1     2        2     4          6          5       3        3
+P4               2     1        2     6          7          5       4        4
+P5               2     3        1     7         12         10       7        5
+
+Average waiting time    : 4.600
+Average turnaround time : 10.200
+Average response time   : 2.600
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 7
+
+=== Priority (Non-preemptive) ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+
+| P1  | P2  | P5  | P3  | P4  |
++-----+-----+-----+-----+-----+
+0     20    22    25    27    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         20         20       0        0
+P2               1     2        1    20         22         21      19       19
+P3               1     2        2    25         27         26      24       24
+P4               2     1        2    27         28         26      25       25
+P5               2     3        1    22         25         23      20       20
+
+Average waiting time    : 17.600
+Average turnaround time : 23.200
+Average response time   : 17.600
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 4
+
+=== MLFQ (4/8/FCFS) ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+-----+
+| P1  | P2  | P3  | P4  | P5  | P1  |
++-----+-----+-----+-----+-----+-----+
+0     4     6     8     9     12    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0    20        3     0         28         28       8        0
+P2               1     2        1     4          6          5       3        3
+P3               1     2        2     6          8          7       5        5
+P4               2     1        2     8          9          7       6        6
+P5               2     3        1     9         12         10       7        7
+
+Average waiting time    : 5.800
+Average turnaround time : 11.400
+Average response time   : 4.200
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 5
+Note                    : 2 demotion(s)
+
+=== Algorithm comparison (same workload) ===
+
+Algorithm                              Avg WT  Avg TAT   Avg RT  Util % Throughput Switches
+FCFS                                   17.000   22.600   17.000  100.00     0.1786        4
+SJF                                    16.600   22.200   16.600  100.00     0.1786        4
+SRTF                                    3.200    8.800    1.600  100.00     0.1786        5
+Round Robin (q=2)                       4.600   10.200    2.600  100.00     0.1786        7
+Priority (Non-preemptive)              17.600   23.200   17.600  100.00     0.1786        4
+MLFQ (4/8/FCFS)                         5.800   11.400    4.200  100.00     0.1786        5
+
+Lowest average waiting time: [SRTF]
+Lowest average turnaround time: [SRTF]
+Lowest average response time: [SRTF]
+
+No algorithm is best for every workload: the winner depends on the workload and the metric.
