@@ -1,0 +1,17 @@
+# name | smartsched arguments | input file (in tests/cases)
+fcfs_textbook      | -a fcfs              | textbook.csv
+sjf_textbook       | -a sjf               | textbook.csv
+srtf_textbook      | -a srtf              | textbook.csv
+srtf_classic       | -a srtf              | srtf_classic.csv
+rr_q2_textbook     | -a rr -q 2           | textbook.csv
+rr_q4_textbook     | -a rr -q 4           | textbook.csv
+priority_np        | -a priority          | textbook.csv
+priority_p         | -a priority -p       | textbook.csv
+mlfq_textbook      | -a mlfq -m 4,8       | textbook.csv
+idle_gaps_all      | -a all               | idle_gaps.csv
+overhead_rr        | -a rr -q 2 -o 1      | idle_gaps.csv
+convoy_all         | -a all -x            | convoy.csv
+starvation_no_age  | -a priority          | starvation.csv
+starvation_aging   | -a priority -g 1     | starvation.csv
+json_fcfs          | -a fcfs -j           | textbook.csv
+invalid_input      | -a fcfs              | invalid.csv

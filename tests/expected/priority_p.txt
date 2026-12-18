@@ -1,0 +1,25 @@
+=== Priority (Preemptive) ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+-----+
+| P1  | P2  | P4  | P1  | P3  | P5  |
++-----+-----+-----+-----+-----+-----+
+0     1     5     10    17    26    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0     8        3     0         17         17       9        0
+P2               1     4        1     1          5          4       0        0
+P3               2     9        4    17         26         24      15       15
+P4               3     5        2     5         10          7       2        2
+P5               4     2        5    26         28         24      22       22
+
+Average waiting time    : 9.600
+Average turnaround time : 15.200
+Average response time   : 7.800
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 5
+
+exit code: 0

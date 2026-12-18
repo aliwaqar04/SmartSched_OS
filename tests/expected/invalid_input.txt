@@ -1,0 +1,4 @@
+Row 2: duplicate PID 'P1'.
+Row 3 (P3): Arrival must be 0 or more.
+Row 4 (P4): Burst must be greater than 0.
+exit code: 2

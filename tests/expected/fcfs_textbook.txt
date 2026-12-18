@@ -1,0 +1,25 @@
+=== FCFS ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+
+| P1  | P2  | P3  | P4  | P5  |
++-----+-----+-----+-----+-----+
+0     8     12    21    26    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0     8        3     0          8          8       0        0
+P2               1     4        1     8         12         11       7        7
+P3               2     9        4    12         21         19      10       10
+P4               3     5        2    21         26         23      18       18
+P5               4     2        5    26         28         24      22       22
+
+Average waiting time    : 11.400
+Average turnaround time : 17.000
+Average response time   : 11.400
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 4
+
+exit code: 0

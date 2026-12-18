@@ -1,0 +1,25 @@
+=== SJF ===
+
+Gantt chart:
++-----+-----+-----+-----+-----+
+| P1  | P5  | P2  | P4  | P3  |
++-----+-----+-----+-----+-----+
+0     8     10    14    19    28
+
+PID        Arrival Burst Priority Start Completion Turnaround Waiting Response
+P1               0     8        3     0          8          8       0        0
+P2               1     4        1    10         14         13       9        9
+P3               2     9        4    19         28         26      17       17
+P4               3     5        2    14         19         16      11       11
+P5               4     2        5     8         10          6       4        4
+
+Average waiting time    : 8.200
+Average turnaround time : 13.800
+Average response time   : 8.200
+CPU utilization         : 100.00 %
+Throughput              : 0.1786 processes/unit
+Total / busy / idle time: 28 / 28 / 0
+Switch overhead time    : 0
+Context switches        : 4
+
+exit code: 0
