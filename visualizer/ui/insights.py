@@ -1,115 +1,128 @@
-"""
-Plain-language observations generated from the ACTUAL simulation numbers.
-Rule-based text – no AI service is used.
+"""Plain-language observations generated from actual simulation results.
+
+Rule-based text only; no AI service is used.
 """
 from typing import Dict, List
+
 import pandas as pd
+
 from scheduler import ScheduleResult, per_process_table
 
 
 def battle_insights(summaries: pd.DataFrame, results: List[ScheduleResult], quantum: int) -> List[str]:
+    """Explain meaningful differences found in a same-workload comparison."""
+    if summaries.empty or not results:
+        return ["Run a comparison with a valid workload to generate observations."]
+
     out: List[str] = []
-    by = {r.algorithm: r for r in results}
     s = summaries.set_index("Algorithm")
+    names = list(s.index)
     procs = results[0].processes
     bursts = [p.burst for p in procs]
-    avg_burst = sum(bursts) / len(bursts)
+    avg_burst = sum(bursts) / len(bursts) if bursts else 0
 
-    # convoy effect
-    fcfs_wt = s.loc["FCFS", "Avg Waiting"]
-    sjf_wt = s.loc["SJF", "Avg Waiting"]
-    first = min(procs, key=lambda p: p.arrival)
-    if fcfs_wt > sjf_wt and first.burst > 1.5 * avg_burst:
-        out.append(f"**Convoy effect:** {first.pid} (burst {first.burst}) arrives first and is much longer than "
-                   f"the average burst ({avg_burst:.1f}). Under FCFS everyone waits behind it, so FCFS average "
-                   f"waiting time is {fcfs_wt} vs {sjf_wt} for SJF.")
-    elif fcfs_wt > sjf_wt:
-        out.append(f"SJF reduced average waiting time from {fcfs_wt} (FCFS) to {sjf_wt} by running short "
-                   "jobs first – short jobs stop waiting behind long ones.")
+    def metric(algo: str, key: str):
+        return s.loc[algo, key] if algo in s.index and key in s.columns else None
 
-    srtf_wt = s.loc["SRTF", "Avg Waiting"]
-    if srtf_wt < sjf_wt:
-        out.append(f"SRTF ({srtf_wt}) beat SJF ({sjf_wt}) on waiting time because it can **preempt** a running "
-                   "job when a shorter one arrives. The cost: "
-                   f"{int(s.loc['SRTF', 'Context Switches'])} context switches vs {int(s.loc['SJF', 'Context Switches'])}.")
-    elif srtf_wt == sjf_wt:
-        out.append("SRTF and SJF gave the same waiting time: no arriving job was ever shorter than the "
-                   "remaining time of the running job at the right moment, so preemption never helped.")
+    # FCFS compared with SJF/SRTF.
+    fcfs_wt, sjf_wt = metric("FCFS", "Avg Waiting"), metric("SJF", "Avg Waiting")
+    if fcfs_wt is not None and sjf_wt is not None and fcfs_wt > sjf_wt:
+        first = min(procs, key=lambda p: p.arrival) if procs else None
+        if first and avg_burst and first.burst > 1.5 * avg_burst:
+            out.append(
+                f"**Convoy effect:** {first.pid} arrives first with a burst of {first.burst}, "
+                f"well above the workload average ({avg_burst:.1f}). FCFS makes later jobs wait "
+                f"behind it: average waiting is {fcfs_wt} versus {sjf_wt} for SJF."
+            )
+        else:
+            out.append(
+                f"SJF reduces average waiting from {fcfs_wt} (FCFS) to {sjf_wt} by prioritising "
+                "shorter available jobs."
+            )
 
-    rr_name = next(a for a in s.index if a.startswith("Round Robin"))
-    rr_rt = s.loc[rr_name, "Avg Response"]
-    non_preemptive_rt = min(s.loc["FCFS", "Avg Response"], s.loc["SJF", "Avg Response"])
-    out.append(f"Round Robin's average response time is {rr_rt}, compared with {non_preemptive_rt} for the "
-               "best non-preemptive algorithm (FCFS/SJF). Time slicing gives every process the CPU early, which "
-               f"is why RR suits interactive systems – but it made {int(s.loc[rr_name, 'Context Switches'])} "
-               "context switches.")
-    if quantum >= max(bursts):
-        out.append(f"The quantum ({quantum}) is ≥ the longest burst ({max(bursts)}), so Round Robin behaves "
-                   "exactly like FCFS. Try a smaller quantum.")
-    elif quantum <= 1:
-        out.append("A quantum of 1 gives the fastest response but the most context switches – with real "
-                   "switching overhead this wastes CPU time.")
+    srtf_wt = metric("SRTF", "Avg Waiting")
+    sjf_switches, srtf_switches = metric("SJF", "Context Switches"), metric("SRTF", "Context Switches")
+    if srtf_wt is not None and sjf_wt is not None:
+        if srtf_wt < sjf_wt:
+            detail = ""
+            if sjf_switches is not None and srtf_switches is not None:
+                detail = f" It also makes {int(srtf_switches)} context switches versus {int(sjf_switches)} for SJF."
+            out.append(
+                f"SRTF achieves lower average waiting ({srtf_wt} versus {sjf_wt}) because it can "
+                f"preempt a running job when a shorter one arrives.{detail}"
+            )
+        elif srtf_wt == sjf_wt:
+            out.append("SRTF and SJF have the same average waiting time on this workload; preemption did not improve it.")
 
-    pr_name = next(a for a in s.index if a.startswith("Priority"))
-    t = per_process_table(by[pr_name])
-    worst = t.loc[t["Waiting"].idxmax()]
-    if worst["Priority"] == t["Priority"].max() and worst["Waiting"] > t["Waiting"].mean() * 1.5:
-        out.append(f"Under {pr_name}, **{worst['PID']}** has the lowest priority ({worst['Priority']}) and waited "
-                   f"{worst['Waiting']} units – {worst['Waiting'] / max(t['Waiting'].mean(), 1e-9):.1f}× the average. "
-                   "This is the beginning of starvation; aging would fix it.")
+    rr_name = next((a for a in names if a.startswith("Round Robin")), None)
+    if rr_name:
+        rr_rt = metric(rr_name, "Avg Response")
+        non_preemptive = [metric(a, "Avg Response") for a in ("FCFS", "SJF") if metric(a, "Avg Response") is not None]
+        if rr_rt is not None and non_preemptive:
+            best_np = min(non_preemptive)
+            switches = metric(rr_name, "Context Switches")
+            switch_text = f" It performs {int(switches)} context switches." if switches is not None else ""
+            out.append(
+                f"Round Robin's average response time is {rr_rt}; the best available non-preemptive "
+                f"result is {best_np}. Its time slices give processes earlier CPU access, which is useful "
+                f"for interactive workloads.{switch_text}"
+            )
+        if quantum >= max(bursts, default=0):
+            out.append(f"The quantum ({quantum}) is at least as large as the longest CPU burst, so Round Robin behaves like FCFS for this workload.")
+        elif quantum <= 1:
+            out.append("A quantum of 1 is very small: it can improve responsiveness but may increase context-switch overhead.")
 
-    idle = s["Idle Time"].iloc[0]
-    if idle > 0:
-        out.append(f"The CPU was idle for {idle} units because no process had arrived yet. Idle time is a "
-                   "property of the workload: every non-overhead algorithm has the same idle and busy time here, "
-                   "so CPU utilization and throughput are equal across them.")
-    out.append("No algorithm is universally best: the winner depends on the workload (burst lengths, "
-               "arrival pattern, priorities) and on which metric you care about.")
+    priority_name = next((a for a in names if a.startswith("Priority")), None)
+    if priority_name:
+        priority_result = next((r for r in results if r.algorithm == priority_name), None)
+        if priority_result:
+            table = per_process_table(priority_result)
+            if not table.empty and "Priority" in table and table["Waiting"].mean() > 0:
+                worst = table.loc[table["Waiting"].idxmax()]
+                if worst["Priority"] == table["Priority"].max() and worst["Waiting"] > table["Waiting"].mean() * 1.5:
+                    out.append(
+                        f"**Possible starvation:** {worst['PID']} has the lowest priority and waits "
+                        f"{worst['Waiting']} units, noticeably longer than the workload average. "
+                        "Priority aging can help waiting processes eventually get CPU time."
+                    )
+
+    idle = metric(names[0], "Idle Time")
+    if idle is not None and idle > 0:
+        out.append(
+            f"The CPU is idle for {idle} time units because no process is ready. This is determined by "
+            "the workload's arrival pattern, not by the scheduling policy."
+        )
+
+    if len(results) > 1:
+        out.append("There is no universally best scheduler: the winner depends on the workload and whether you value waiting time, responsiveness, throughput, or fewer context switches.")
     return out
 
 
 def single_insights(result: ScheduleResult, summary: Dict) -> List[str]:
-    t = per_process_table(result)
-    worst = t.loc[t["Waiting"].idxmax()]
-    lines = [f"**{worst['PID']}** waited the longest ({worst['Waiting']} units).",
-             f"The CPU was busy {summary['Busy Time']} of {summary['Total Time']} units "
-             f"({summary['CPU Utilization %']}% utilization) and switched context {summary['Context Switches']} time(s)."]
+    table = per_process_table(result)
+    if table.empty:
+        return ["No process results are available for this run."]
+    worst = table.loc[table["Waiting"].idxmax()]
+    lines = [
+        f"**{worst['PID']}** waited the longest ({worst['Waiting']} time units).",
+        f"The CPU was busy for {summary['Busy Time']} of {summary['Total Time']} time units "
+        f"({summary['CPU Utilization %']}% utilisation) and made {summary['Context Switches']} context switch(es).",
+    ]
     if summary["Overhead Time"]:
-        lines.append(f"Context-switch overhead consumed {summary['Overhead Time']} units – time the CPU did no useful work.")
+        lines.append(f"Context-switch overhead used {summary['Overhead Time']} time units in which no process did useful work.")
     return lines
 
 
 CONCEPTS = {
-    "FCFS & the convoy effect": "FCFS runs processes in arrival order and never preempts. It is simple and fair "
-        "in order, but if a long job arrives first, every short job behind it waits – like cars stuck behind a "
-        "slow truck. That is the **convoy effect**, and it inflates average waiting time.",
-    "Why SJF lowers waiting time": "Running the shortest available job first means fewer processes are kept "
-        "waiting for long periods. For a set of jobs that are all available, SJF gives the minimum possible "
-        "average waiting time. Its weaknesses: burst times must be known (or predicted), and long jobs can starve.",
-    "SRTF vs SJF": "SRTF is the **preemptive** version of SJF. At every moment it runs the job with the least "
-        "remaining time, so a short newcomer can interrupt a long job. It usually gives lower waiting time than "
-        "SJF but causes more context switches.",
-    "Round Robin & responsiveness": "Each process gets a fixed time slice (quantum) in turn. Nobody waits more "
-        "than (n−1)×q before getting the CPU, so response time is good – ideal for time-sharing systems.",
-    "Choosing the time quantum": "A very large quantum makes RR behave like FCFS. A very small quantum gives "
-        "great response time but many context switches – with real overhead, the CPU spends more time switching "
-        "than working. A common rule: most bursts should finish within one quantum.",
-    "Priority scheduling": "Each process has a priority; the CPU goes to the highest-priority ready process. "
-        "In SmartSched a **lower number means higher priority**. Non-preemptive: a running process keeps the CPU. "
-        "Preemptive: a newly arrived higher-priority process takes the CPU immediately.",
-    "Starvation & aging": "If high-priority processes keep arriving, a low-priority process may wait "
-        "indefinitely – **starvation**. **Aging** gradually raises the priority of processes that have waited a "
-        "long time, so they eventually run.",
-    "Preemption": "Preemptive algorithms (SRTF, RR, preemptive priority, MLFQ) can take the CPU away from a "
-        "running process. This improves responsiveness and lets urgent work run sooner, at the cost of more "
-        "context switches.",
-    "Why context switches matter": "A context switch saves the state (registers, program counter, etc.) of one "
-        "process and loads another. During that time the CPU does no useful work. More switches = more overhead. "
-        "Enable the overhead setting to see its effect on completion times and utilization.",
-    "MLFQ": "Multilevel Feedback Queue uses several queues with different priorities and quanta. New processes "
-        "start in the top queue; a process that uses its whole quantum is demoted. Short / interactive jobs "
-        "finish quickly near the top, while CPU-heavy jobs sink down. A periodic boost prevents starvation.",
-    "Why workloads change the winner": "SJF shines with mixed burst lengths, RR with many short interactive jobs, "
-        "FCFS when jobs are similar in length. Always compare algorithms on the same workload and state which "
-        "metric you are optimising.",
+    "FCFS & the convoy effect": "FCFS runs processes in arrival order and never preempts. It is simple and fair in order, but a long first job can make every short job behind it wait. This is the **convoy effect**.",
+    "Why SJF lowers waiting time": "Shortest Job First runs the shortest available job. When all jobs are available together and burst lengths are known, it minimises average waiting time. Long jobs can still starve.",
+    "SRTF vs SJF": "SRTF is the **preemptive** version of SJF. It runs the job with the least remaining time, allowing a shorter newcomer to interrupt. This can reduce waiting time but increase context switches.",
+    "Round Robin & responsiveness": "Each ready process receives a fixed time slice (quantum) in turn. This gives processes regular CPU access and is useful for time-sharing and interactive systems.",
+    "Choosing the time quantum": "A very large quantum makes Round Robin behave like FCFS. A very small quantum can improve response time but causes more context switches and overhead.",
+    "Priority scheduling": "The CPU selects the highest-priority ready process. In SmartSched, a **lower number means higher priority**. Preemptive priority can interrupt a running process when a higher-priority process arrives.",
+    "Starvation & aging": "A low-priority process may wait indefinitely if higher-priority work keeps arriving. **Aging** gradually improves the priority of waiting processes so they eventually get CPU time.",
+    "Preemption": "Preemptive algorithms can take the CPU away from a running process. This improves responsiveness but can increase context switches.",
+    "Why context switches matter": "A context switch saves one process's state and loads another's. The CPU does no useful process work during the switch. Enable overhead in the sidebar to see its effect.",
+    "MLFQ": "Multilevel Feedback Queue uses several priority queues with different time quanta. CPU-heavy jobs can move down while interactive jobs stay near the top; periodic boosts help prevent starvation.",
+    "Why workloads change the winner": "SJF often helps with mixed burst lengths, Round Robin helps interactive workloads, and FCFS can work well when jobs are similar. Compare policies on the same workload and identify the metric you care about.",
 }

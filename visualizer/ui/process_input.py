@@ -1,20 +1,22 @@
-"""Workload page: manual entry, table editing, presets, random generation, CSV import/export."""
+"""Workload workspace: edit, add, generate, load presets, and exchange CSV data."""
 import pandas as pd
 import streamlit as st
+
 from utils.validation import REQUIRED_COLUMNS, processes_to_df, validate_workload
 from utils.workload_generator import PRESETS, preset, random_workload
 
 
 def init_state():
     if "editor_base" not in st.session_state:
-        st.session_state.editor_base = processes_to_df(preset("Classic textbook (5 processes)"))
+        initial = preset("Classic textbook (5 processes)")
+        st.session_state.editor_base = processes_to_df(initial)
         st.session_state.editor_version = 0
-        st.session_state.processes = preset("Classic textbook (5 processes)")
+        st.session_state.processes = initial
         st.session_state.workload_errors = []
 
 
 def set_workload(df: pd.DataFrame, message: str = ""):
-    """Replace the whole workload (used by presets, random, CSV, add, delete, reset)."""
+    """Replace the workload and keep the editor and simulator state in sync."""
     st.session_state.editor_base = df.reset_index(drop=True)
     st.session_state.editor_version += 1
     procs, errors = validate_workload(df)
@@ -25,102 +27,171 @@ def set_workload(df: pd.DataFrame, message: str = ""):
 
 
 def current_df() -> pd.DataFrame:
-    return processes_to_df(st.session_state.processes) if st.session_state.processes \
-        else st.session_state.editor_base
+    if st.session_state.processes:
+        return processes_to_df(st.session_state.processes)
+    return st.session_state.editor_base
+
+
+def _section_heading(kicker: str, title: str, description: str):
+    st.markdown(
+        f"<div class='ss-eyebrow'>{kicker}</div><h1 style='margin-bottom:.25rem'>{title}</h1>"
+        f"<p class='ss-subtitle'>{description}</p>",
+        unsafe_allow_html=True,
+    )
 
 
 def render():
-    st.header("📋 Process Workload")
-    st.caption("Priority convention: **lower number = higher priority**. Times are whole time units.")
+    _section_heading(
+        "WORKSPACE / INPUT",
+        "Build your workload",
+        "Create a process set once and use the same workload across every scheduling algorithm.",
+    )
+    st.markdown("<br>", unsafe_allow_html=True)
+
     if msg := st.session_state.pop("flash", None):
         st.success(msg)
 
-    tab_table, tab_add, tab_random, tab_presets, tab_csv = st.tabs(
-        ["Edit table", "Add process", "Random workload", "Presets", "CSV import / export"])
+    data = current_df()
+    valid_count = len(st.session_state.processes)
+    total_burst = int(data["Burst"].sum()) if not data.empty and "Burst" in data else 0
+    avg_burst = (total_burst / valid_count) if valid_count else 0
+    c = st.columns(4)
+    c[0].metric("Processes", valid_count)
+    c[1].metric("Total CPU burst", total_burst)
+    c[2].metric("Average burst", f"{avg_burst:.1f}")
+    c[3].metric("Workload status", "Ready" if valid_count and not st.session_state.workload_errors else "Needs input")
 
-    with tab_table:
-        st.write("Double-click a cell to edit it, type the new value and press **Enter**. Use the **+** row "
-                 "at the bottom to add, or tick rows on the left and press the trash icon to delete.")
+    if st.session_state.workload_errors:
+        with st.container(border=True):
+            st.error("The workload needs attention before it can be simulated.")
+            for error in st.session_state.workload_errors[:8]:
+                st.markdown(f"- {error}")
+    else:
+        st.caption("✓ Workload is valid and available on the Simulate, Algorithm Battle, and Starvation pages.")
+
+    st.markdown("### Manage processes")
+    tabs = st.tabs(["✎ Edit table", "＋ Add process", "⚙ Generate", "▤ Presets", "⇅ CSV"])
+
+    with tabs[0]:
+        st.markdown("**Edit your process list**")
+        st.caption("Double-click a cell to edit. Use the empty row to add a process, or the row selector to delete one.")
         edited = st.data_editor(
-            st.session_state.editor_base, key=f"editor_{st.session_state.editor_version}",
-            num_rows="dynamic", width="stretch", hide_index=True,
+            st.session_state.editor_base,
+            key=f"editor_{st.session_state.editor_version}",
+            num_rows="dynamic",
+            width="stretch",
+            hide_index=True,
             column_config={
-                "PID": st.column_config.TextColumn("PID", help="Unique process name, e.g. P1", required=True),
-                # No min/max here on purpose: any value can be typed, and the validator
-                # below explains what is wrong (e.g. Burst = 0) instead of silently refusing it.
-                "Arrival": st.column_config.NumberColumn("Arrival", help="Arrival time (≥ 0)"),
-                "Burst": st.column_config.NumberColumn("Burst", help="CPU burst (≥ 1)"),
-                "Priority": st.column_config.NumberColumn("Priority", help="Lower number = higher priority"),
-            })
+                "PID": st.column_config.TextColumn("Process ID", help="Unique ID, e.g. P1", required=True),
+                "Arrival": st.column_config.NumberColumn("Arrival time", help="Must be a whole number ≥ 0", format="%d"),
+                "Burst": st.column_config.NumberColumn("CPU burst", help="Must be a whole number ≥ 1", format="%d"),
+                "Priority": st.column_config.NumberColumn("Priority", help="Lower number means higher priority", format="%d"),
+            },
+        )
         procs, errors = validate_workload(edited)
         st.session_state.processes = procs
         st.session_state.workload_errors = errors
         if errors:
-            st.error("Fix these problems before simulating:\n\n" + "\n".join(f"- {e}" for e in errors[:10]))
+            st.error("Please correct the following: " + " · ".join(errors[:5]))
         else:
-            st.success(f"✔ Valid workload: {len(procs)} process(es). It is used on every page.")
-        c1, c2 = st.columns(2)
-        if c1.button("🗑 Clear all processes", width="stretch"):
+            st.success(f"{len(procs)} process(es) ready for simulation.")
+        left, right = st.columns(2)
+        if left.button("Clear workload", use_container_width=True):
             set_workload(pd.DataFrame(columns=REQUIRED_COLUMNS), "Workload cleared.")
             st.rerun()
-        if c2.button("↺ Reset to default example", width="stretch"):
-            set_workload(processes_to_df(preset("Classic textbook (5 processes)")), "Workload reset.")
+        if right.button("Restore example", use_container_width=True):
+            set_workload(processes_to_df(preset("Classic textbook (5 processes)")), "Classic example restored.")
             st.rerun()
 
-    with tab_add:
-        with st.form("add_form", clear_on_submit=True):
-            c1, c2, c3, c4 = st.columns(4)
-            base = st.session_state.editor_base
-            pid = c1.text_input("PID", value=f"P{len(base) + 1}")
-            arr = c2.number_input("Arrival", min_value=0, value=0, step=1)
-            bur = c3.number_input("Burst", min_value=1, value=3, step=1)
-            pri = c4.number_input("Priority", min_value=0, value=1, step=1)
-            if st.form_submit_button("➕ Add process", type="primary"):
-                new = pd.concat([current_df(), pd.DataFrame([[pid.strip(), arr, bur, pri]],
-                                                            columns=REQUIRED_COLUMNS)], ignore_index=True)
-                _, errs = validate_workload(new)
-                if errs:
-                    st.error(errs[0])
-                else:
-                    set_workload(new, f"Added {pid}.")
-                    st.rerun()
-
-    with tab_random:
-        c1, c2 = st.columns(2)
-        n = c1.number_input("Number of processes", 1, 100, 6)
-        seed_txt = c2.text_input("Seed (optional – same seed gives same workload)", "")
-        a = st.slider("Arrival time range", 0, 100, (0, 10))
-        b = st.slider("Burst time range", 1, 50, (1, 10))
-        p = st.slider("Priority range", 0, 20, (1, 5))
-        if st.button("🎲 Generate", type="primary"):
-            seed = int(seed_txt) if seed_txt.strip().lstrip("-").isdigit() else None
-            set_workload(processes_to_df(random_workload(int(n), a, b, p, seed)),
-                         f"Generated {n} random processes.")
-            st.rerun()
-
-    with tab_presets:
-        for name, info in PRESETS.items():
-            c1, c2 = st.columns([4, 1])
-            c1.markdown(f"**{name}** — {info['description']}")
-            if c2.button("Load", key=f"preset_{name}", width="stretch"):
-                set_workload(processes_to_df(preset(name)), f"Loaded preset: {name}")
+    with tabs[1]:
+        st.markdown("**Add a process**")
+        st.caption("All values are whole time units. Process IDs must be unique.")
+        with st.form("add_form_stage2", clear_on_submit=True):
+            base = current_df()
+            a, b = st.columns(2)
+            pid = a.text_input("Process ID", value=f"P{len(base) + 1}")
+            arrival = b.number_input("Arrival time", min_value=0, value=0, step=1)
+            c, d = st.columns(2)
+            burst = c.number_input("CPU burst", min_value=1, value=3, step=1)
+            priority = d.number_input("Priority", min_value=0, value=1, step=1)
+            submitted = st.form_submit_button("Add process", type="primary", use_container_width=True)
+        if submitted:
+            new_df = pd.concat(
+                [current_df(), pd.DataFrame([[pid.strip(), arrival, burst, priority]], columns=REQUIRED_COLUMNS)],
+                ignore_index=True,
+            )
+            _, errors = validate_workload(new_df)
+            if errors:
+                st.error(errors[0])
+            else:
+                set_workload(new_df, f"Added {pid.strip()} to the workload.")
                 st.rerun()
 
-    with tab_csv:
-        st.write("CSV must have columns: `PID, Arrival, Burst, Priority` (header names are case-insensitive).")
-        up = st.file_uploader("Import CSV", type=["csv"])
-        if up is not None and st.button("Load this CSV", type="primary"):
+    with tabs[2]:
+        st.markdown("**Generate a random workload**")
+        st.caption("Use a seed to reproduce the exact same generated process set later.")
+        a, b = st.columns(2)
+        count = a.number_input("Number of processes", min_value=1, max_value=100, value=6, step=1)
+        seed_text = b.text_input("Random seed (optional)", placeholder="e.g. 42")
+        arrival_range = st.slider("Arrival time range", 0, 100, (0, 10))
+        burst_range = st.slider("CPU burst range", 1, 50, (1, 10))
+        priority_range = st.slider("Priority range", 0, 20, (1, 5))
+        if st.button("Generate workload", type="primary", use_container_width=True):
+            seed = int(seed_text) if seed_text.strip().lstrip("-").isdigit() else None
             try:
-                df = pd.read_csv(up)
-                df.columns = [c.strip().capitalize() if c.strip().lower() != "pid" else "PID" for c in df.columns]
-                _, errs = validate_workload(df)
-                if errs:
-                    st.error("CSV rejected:\n\n" + "\n".join(f"- {e}" for e in errs[:10]))
-                else:
-                    set_workload(df[REQUIRED_COLUMNS], f"Imported {len(df)} processes from CSV.")
+                generated = random_workload(int(count), arrival_range, burst_range, priority_range, seed)
+                set_workload(processes_to_df(generated), f"Generated {count} processes.")
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+
+    with tabs[3]:
+        st.markdown("**Start with a ready-made example**")
+        for name, info in PRESETS.items():
+            with st.container(border=True):
+                left, right = st.columns([4, 1])
+                left.markdown(f"**{name}**")
+                left.caption(info["description"])
+                if right.button("Load", key=f"preset_stage2_{name}", use_container_width=True):
+                    set_workload(processes_to_df(preset(name)), f"Loaded preset: {name}")
                     st.rerun()
-            except Exception as exc:          # malformed file
+
+    with tabs[4]:
+        st.markdown("**Import or export a workload**")
+        st.caption("CSV header must contain PID, Arrival, Burst, and Priority. Header matching is case-insensitive.")
+        upload = st.file_uploader("Choose a CSV file", type=["csv"], key="workload_csv_stage2")
+        if upload is not None and st.button("Import workload", type="primary"):
+            try:
+                frame = pd.read_csv(upload)
+                normalized = {str(col).strip().lower(): col for col in frame.columns}
+                missing = [col for col in REQUIRED_COLUMNS if col.lower() not in normalized]
+                if missing:
+                    st.error("Missing CSV column(s): " + ", ".join(missing))
+                else:
+                    frame = frame[[normalized[col.lower()] for col in REQUIRED_COLUMNS]].copy()
+                    frame.columns = REQUIRED_COLUMNS
+                    _, errors = validate_workload(frame)
+                    if errors:
+                        st.error("CSV was not imported: " + " · ".join(errors[:5]))
+                    else:
+                        set_workload(frame, f"Imported {len(frame)} processes from CSV.")
+                        st.rerun()
+            except Exception as exc:
                 st.error(f"Could not read the CSV file: {exc}")
-        st.download_button("⬇ Export current workload as CSV", current_df().to_csv(index=False),
-                           "smartsched_workload.csv", "text/csv",
-                           disabled=not st.session_state.processes)
+        export_df = current_df()
+        st.download_button(
+            "Download current workload (.csv)",
+            export_df.to_csv(index=False),
+            file_name="smartsched_workload.csv",
+            mime="text/csv",
+            disabled=not st.session_state.processes,
+            use_container_width=True,
+        )
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='ss-panel'><div class='ss-eyebrow'>INPUT RULES</div>"
+        "<b>Arrival ≥ 0</b> &nbsp; · &nbsp; <b>Burst ≥ 1</b> &nbsp; · &nbsp; "
+        "<b>Priority ≥ 0</b><br><span style='color:#667366'>Use a unique process ID. A lower priority value means a higher scheduling priority.</span></div>",
+        unsafe_allow_html=True,
+    )
